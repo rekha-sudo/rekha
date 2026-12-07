@@ -1,0 +1,13 @@
+.gradle/
+build/
+local.properties
+*.iml
+.idea/
+.DS_Store
+captures/
+# Signing material is delivered separately; never commit it to a public repo.
+keystore/
+keystore.properties
+*.jks
+*.keystore
+dist/
