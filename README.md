@@ -7,6 +7,8 @@ user's own Google Drive hidden app-data folder with Google sign-in, with no Fire
 - Home: a **Today** grid of small cards (most recent first) above a paged **Earlier** list. Long-press a card for **Set reminder** (date and time) or **Delete** (with undo).
 - **+** opens a ruled-paper editor: text sits on lines, pictures can be added, dragged, pinched, rotated and layered anywhere on the page.
 - Reminders use exact alarms and survive reboot. They sync, so other phones notify too.
+- **App lock** (Settings): password on open and after 30 s away. The lock settings sit behind a one-time **master password**, which is also the only way to reset the app password. Passwords are stored as salted PBKDF2 hashes; 5 wrong tries trigger a timeout.
+- Omnitrix-inspired theme (original vector art, not official artwork): dial FAB with a transformation burst, staggered card entrances, hourglass sync indicator, intro and lock-screen animations. Honors the system "remove animations" setting.
 - Settings exposes the Astra Sync tuning (upload chunk, buffer, preview size, preview cache, Wi-Fi-only large transfers, keep originals).
 
 ## Speed design (from `astra cloud sync.md`)

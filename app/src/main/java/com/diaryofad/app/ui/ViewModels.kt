@@ -97,6 +97,18 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
     val status: StateFlow<SyncStatus> = c.engine.status
     val settings = c.settings
+    val lock = c.lock
+
+    /** True once the master password was entered on this visit to Settings; resets on leaving. */
+    var lockSettingsOpen by mutableStateOf(false)
+    var sessionMaster: String? = null
+
+    fun relockSettings() { lockSettingsOpen = false; sessionMaster = null }
+
+    suspend fun lockCall(block: () -> com.diaryofad.app.data.AppLock.Result) =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { block() }
+
+    fun skipRelockOnce() { c.skipRelockOnce = true }
 
     val packageName: String = "com.diaryofad.app"
     val sha1: String? get() = c.auth.signingSha1()

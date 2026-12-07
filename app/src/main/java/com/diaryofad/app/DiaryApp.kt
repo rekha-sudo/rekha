@@ -29,6 +29,10 @@ class AppContainer(context: Context) {
     val engine = SyncEngine(repo, db, GoogleDriveApi(auth), images, settings)
     val scheduler = SyncScheduler(context, settings)
     val reminders = ReminderScheduler(context)
+    val lock = com.diaryofad.app.data.AppLock(context)
+
+    /** Set before leaving the app on purpose (photo picker, system settings) so returning does not relock. */
+    @Volatile var skipRelockOnce = false
 
     init {
         repo.reminders = reminders

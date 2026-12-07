@@ -1,26 +1,24 @@
 package com.diaryofad.app.ui.home
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -29,6 +27,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -47,7 +46,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Image
@@ -57,19 +55,17 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -77,13 +73,17 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
@@ -100,13 +100,18 @@ import com.diaryofad.app.ui.ReminderDialog
 import com.diaryofad.app.ui.formatDay
 import com.diaryofad.app.ui.formatReminder
 import com.diaryofad.app.ui.formatTime
+import com.diaryofad.app.ui.fx.BenTitle
+import com.diaryofad.app.ui.fx.GreenBurst
+import com.diaryofad.app.ui.fx.HourglassSpinner
+import com.diaryofad.app.ui.fx.OmnitrixDial
+import com.diaryofad.app.ui.fx.omnitrixBackground
 import com.diaryofad.app.ui.theme.LocalExtras
+import com.diaryofad.app.ui.theme.LocalReduceMotion
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun HomeScreen(
     vm: HomeViewModel,
@@ -123,112 +128,20 @@ fun HomeScreen(
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     var reminderFor by remember { mutableStateOf<NoteCard?>(null) }
-    var searching by remember { mutableStateOf(false) }
-    val gridState = rememberLazyGridState()
-    var fabVisible by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { delay(250); fabVisible = true }
 
-    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        LazyVerticalGrid(
-            state = gridState,
-            columns = GridCells.Fixed(6),
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 96.dp, bottom = 120.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            item(key = "today-header", span = { GridItemSpan(maxLineSpan) }, contentType = "header") {
-                SectionHeader("Today", today.size, Modifier.animateItem())
+    HomeContent(
+        today = today, earlierCount = earlier.itemCount, earlierAt = { earlier[it] }, earlierKey = earlier.itemKey { "e-" + it.id },
+        query = vm.query, status = status, signedIn = signedIn, snackbar = snackbar,
+        onQuery = vm::updateQuery, onOpenNote = onOpenNote, onNewNote = onNewNote, onSettings = onSettings,
+        onReminder = { reminderFor = it },
+        onDelete = { card ->
+            vm.delete(card.id)
+            scope.launch {
+                val r = snackbar.showSnackbar("Note deleted", "Undo", duration = SnackbarDuration.Short)
+                if (r == SnackbarResult.ActionPerformed) vm.restore(card.id)
             }
-            if (today.isEmpty()) {
-                item(key = "today-empty", span = { GridItemSpan(maxLineSpan) }, contentType = "empty") {
-                    EmptyToday(searching && vm.query.isNotBlank(), Modifier.animateItem())
-                }
-            }
-            items(
-                count = today.size,
-                key = { "t-" + today[it].id },
-                span = { GridItemSpan(2) },
-                contentType = { "today" },
-            ) { i ->
-                val card = today[i]
-                NoteTile(
-                    card = card, compact = true, index = i,
-                    onClick = { onOpenNote(card.id) },
-                    onReminder = { reminderFor = card },
-                    onDelete = {
-                        vm.delete(card.id)
-                        scope.launch {
-                            val r = snackbar.showSnackbar("Note deleted", "Undo", duration = androidx.compose.material3.SnackbarDuration.Short)
-                            if (r == SnackbarResult.ActionPerformed) vm.restore(card.id)
-                        }
-                    },
-                    modifier = Modifier.animateItem(),
-                )
-            }
-            if (earlier.itemCount > 0) {
-                item(key = "earlier-header", span = { GridItemSpan(maxLineSpan) }, contentType = "header") {
-                    SectionHeader("Earlier", null, Modifier.animateItem().padding(top = 10.dp))
-                }
-            }
-            items(
-                count = earlier.itemCount,
-                key = earlier.itemKey { "e-" + it.id },
-                span = { GridItemSpan(3) },
-                contentType = { "earlier" },
-            ) { i ->
-                val card = earlier[i]
-                if (card != null) {
-                    NoteTile(
-                        card = card, compact = false, index = Int.MAX_VALUE,
-                        onClick = { onOpenNote(card.id) },
-                        onReminder = { reminderFor = card },
-                        onDelete = {
-                            vm.delete(card.id)
-                            scope.launch {
-                                val r = snackbar.showSnackbar("Note deleted", "Undo", duration = androidx.compose.material3.SnackbarDuration.Short)
-                                if (r == SnackbarResult.ActionPerformed) vm.restore(card.id)
-                            }
-                        },
-                        modifier = Modifier.animateItem(),
-                    )
-                }
-            }
-        }
-
-        TopBar(
-            searching = searching,
-            query = vm.query,
-            status = status,
-            signedIn = signedIn,
-            onQuery = vm::updateQuery,
-            onToggleSearch = { searching = !searching; if (!searching) vm.updateQuery("") },
-            onSettings = onSettings,
-            modifier = Modifier.align(Alignment.TopCenter),
-        )
-
-        AnimatedVisibility(
-            visible = fabVisible,
-            modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 20.dp, bottom = 20.dp),
-            enter = scaleIn(spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessLow)) + fadeIn(),
-            exit = scaleOut() + fadeOut(),
-        ) {
-            val source = remember { MutableInteractionSource() }
-            val pressed by source.collectIsPressedAsState()
-            val s by androidx.compose.animation.core.animateFloatAsState(if (pressed) 0.9f else 1f, spring(0.5f), label = "fab")
-            FloatingActionButton(
-                onClick = onNewNote,
-                interactionSource = source,
-                modifier = Modifier.size(64.dp).scale(s),
-                shape = RoundedCornerShape(22.dp),
-                containerColor = MaterialTheme.colorScheme.secondary,
-                contentColor = MaterialTheme.colorScheme.onSecondary,
-                elevation = FloatingActionButtonDefaults.elevation(6.dp, 2.dp),
-            ) { Icon(Icons.Default.Add, "New note", Modifier.size(30.dp)) }
-        }
-
-        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 92.dp))
-    }
+        },
+    )
 
     reminderFor?.let { card ->
         ReminderDialog(
@@ -252,6 +165,111 @@ fun HomeScreen(
 }
 
 @Composable
+fun HomeContent(
+    today: List<NoteCard>,
+    earlierCount: Int,
+    earlierAt: (Int) -> NoteCard?,
+    earlierKey: (Int) -> Any,
+    query: String,
+    status: SyncStatus,
+    signedIn: Boolean,
+    snackbar: SnackbarHostState,
+    onQuery: (String) -> Unit,
+    onOpenNote: (String) -> Unit,
+    onNewNote: () -> Unit,
+    onSettings: () -> Unit,
+    onReminder: (NoteCard) -> Unit,
+    onDelete: (NoteCard) -> Unit,
+) {
+    var searching by remember { mutableStateOf(false) }
+    val gridState = rememberLazyGridState()
+    val burst = remember { Animatable(0f) }
+    val scope = rememberCoroutineScope()
+    val dark = LocalExtras.current.dark
+
+    Box(Modifier.fillMaxSize().omnitrixBackground(dark)) {
+        LazyVerticalGrid(
+            state = gridState,
+            columns = GridCells.Fixed(6),
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 100.dp, bottom = 130.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            item(key = "today-header", span = { GridItemSpan(maxLineSpan) }, contentType = "header") {
+                SectionHeader("TODAY", today.size, Modifier.animateItem())
+            }
+            if (today.isEmpty()) {
+                item(key = "today-empty", span = { GridItemSpan(maxLineSpan) }, contentType = "empty") {
+                    EmptyToday(searching && query.isNotBlank(), Modifier.animateItem())
+                }
+            }
+            items(count = today.size, key = { "t-" + today[it].id }, span = { GridItemSpan(2) }, contentType = { "today" }) { i ->
+                val card = today[i]
+                NoteTile(card, compact = true, index = i, onClick = { onOpenNote(card.id) }, onReminder = { onReminder(card) }, onDelete = { onDelete(card) }, modifier = Modifier.animateItem())
+            }
+            if (earlierCount > 0) {
+                item(key = "earlier-header", span = { GridItemSpan(maxLineSpan) }, contentType = "header") {
+                    SectionHeader("EARLIER", null, Modifier.animateItem().padding(top = 10.dp))
+                }
+            }
+            items(count = earlierCount, key = earlierKey, span = { GridItemSpan(3) }, contentType = { "earlier" }) { i ->
+                val card = earlierAt(i)
+                if (card != null) {
+                    NoteTile(card, compact = false, index = Int.MAX_VALUE, onClick = { onOpenNote(card.id) }, onReminder = { onReminder(card) }, onDelete = { onDelete(card) }, modifier = Modifier.animateItem())
+                }
+            }
+        }
+
+        TopBar(searching, query, status, signedIn, onQuery, { searching = !searching; if (!searching) onQuery("") }, onSettings, Modifier.align(Alignment.TopCenter))
+
+        GreenBurst({ burst.value }, 0.87f, 0.9f)
+
+        val reduceMotion = LocalReduceMotion.current
+        var fabIn by remember { mutableStateOf(reduceMotion) }
+        LaunchedEffect(Unit) { if (!reduceMotion) delay(250); fabIn = true }
+        val fabScale by animateFloatAsState(if (fabIn) 1f else 0f, spring(0.42f, Spring.StiffnessLow), label = "fabIn")
+        OmnitrixFab(
+            onClick = {
+                scope.launch {
+                    launch { burst.snapTo(0.001f); burst.animateTo(1f, tween(620)); burst.snapTo(0f) }
+                    delay(170)
+                    onNewNote()
+                }
+            },
+            modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 16.dp, bottom = 16.dp)
+                .graphicsLayer { scaleX = fabScale; scaleY = fabScale },
+        )
+
+        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 100.dp))
+    }
+}
+
+/** The "+" is an Omnitrix dial: it pulses at rest, squeezes when pressed and spins when tapped. */
+@Composable
+private fun OmnitrixFab(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val press by animateFloatAsState(if (pressed) 0.88f else 1f, spring(0.5f), label = "fabPress")
+    val spin = remember { Animatable(0f) }
+    val scope = rememberCoroutineScope()
+    val haptic = LocalHapticFeedback.current
+    val pulse = rememberInfiniteTransition(label = "fabPulse")
+    val glow = pulse.animateFloat(0.25f, 0.65f, infiniteRepeatable(tween(1500), RepeatMode.Reverse), label = "glow")
+    Box(
+        modifier.size(88.dp).graphicsLayer { scaleX = press; scaleY = press }
+            .clickable(interactionSource = source, indication = null) {
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                scope.launch { spin.snapTo(0f); spin.animateTo(360f, tween(560, easing = FastOutSlowInEasing)) }
+                onClick()
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        OmnitrixDial(Modifier.fillMaxSize(), ringRotation = { spin.value }, glow = { glow.value }, plus = true)
+    }
+}
+
+@Composable
 private fun TopBar(
     searching: Boolean,
     query: String,
@@ -262,16 +280,11 @@ private fun TopBar(
     onSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val bg = MaterialTheme.colorScheme.background
     Box(
-        modifier
-            .fillMaxWidth()
-            .background(
-                androidx.compose.ui.graphics.Brush.verticalGradient(
-                    listOf(MaterialTheme.colorScheme.background, MaterialTheme.colorScheme.background, MaterialTheme.colorScheme.background.copy(alpha = 0f)),
-                ),
-            )
-            .statusBarsPadding()
-            .padding(start = 20.dp, end = 8.dp, top = 8.dp, bottom = 14.dp),
+        modifier.fillMaxWidth()
+            .background(Brush.verticalGradient(listOf(bg, bg, bg.copy(alpha = 0f))))
+            .statusBarsPadding().padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 14.dp),
     ) {
         AnimatedContent(
             targetState = searching,
@@ -280,16 +293,17 @@ private fun TopBar(
         ) { s ->
             if (!s) {
                 Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
+                    OmnitrixDial(Modifier.size(42.dp), glow = { 0.2f })
+                    Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("Diary of AD", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
-                            Spacer(Modifier.width(10.dp))
-                            SyncDot(status, signedIn, onSettings)
+                            BenTitle(sizeSp = 19)
+                            Spacer(Modifier.width(8.dp))
+                            SyncIndicator(status, signedIn, onSettings)
                         }
                         Text(
-                            LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE, d MMMM")),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE, d MMMM")).uppercase(),
+                            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                     IconButton(onClick = onToggleSearch) { Icon(Icons.Default.Search, "Search") }
@@ -309,7 +323,7 @@ private fun TopBar(
                         BasicTextField(
                             value = query, onValueChange = onQuery, singleLine = true,
                             textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
-                            cursorBrush = SolidColor(MaterialTheme.colorScheme.secondary),
+                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                             modifier = Modifier.fillMaxWidth().focusRequester(focus),
                         )
                     }
@@ -321,39 +335,30 @@ private fun TopBar(
 }
 
 @Composable
-private fun SyncDot(status: SyncStatus, signedIn: Boolean, onClick: () -> Unit) {
+private fun SyncIndicator(status: SyncStatus, signedIn: Boolean, onClick: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     val color = when {
         !signedIn -> scheme.outline
         status is SyncStatus.Error || status is SyncStatus.NeedsSignIn -> scheme.error
         status is SyncStatus.Syncing -> scheme.secondary
-        else -> scheme.tertiary
+        else -> scheme.primary
     }
-    val pulse = rememberInfiniteTransition(label = "pulse")
-    val a by pulse.animateFloat(
-        1f, 0.3f, infiniteRepeatable(tween(700, easing = LinearEasing), RepeatMode.Reverse), label = "a",
-    )
-    Box(
-        Modifier.size(22.dp).clip(CircleShape).clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(
-            Modifier.size(9.dp).alpha(if (status is SyncStatus.Syncing && signedIn) a else 1f)
-                .background(color, CircleShape),
-        )
+    Box(Modifier.size(26.dp).clip(CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+        HourglassSpinner(spinning = signedIn && status is SyncStatus.Syncing, color = color, modifier = Modifier.size(16.dp))
     }
 }
 
 @Composable
 private fun SectionHeader(title: String, count: Int?, modifier: Modifier = Modifier) {
     Row(modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(title, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onBackground)
+        Box(Modifier.width(4.dp).height(20.dp).background(MaterialTheme.colorScheme.primary, RoundedCornerShape(2.dp)))
+        Spacer(Modifier.width(8.dp))
+        Text(title, style = MaterialTheme.typography.titleMedium.copy(letterSpacing = 2.sp, fontWeight = FontWeight.Black), color = MaterialTheme.colorScheme.onBackground)
         if (count != null && count > 0) {
             Spacer(Modifier.width(8.dp))
-            Box(
-                Modifier.clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.secondaryContainer)
-                    .padding(horizontal = 8.dp, vertical = 2.dp),
-            ) { Text("$count", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSecondaryContainer) }
+            Box(Modifier.clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.primaryContainer).padding(horizontal = 8.dp, vertical = 2.dp)) {
+                Text("$count", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
+            }
         }
         Spacer(Modifier.width(12.dp))
         Box(Modifier.weight(1f).height(1.dp).background(MaterialTheme.colorScheme.outlineVariant))
@@ -362,14 +367,11 @@ private fun SectionHeader(title: String, count: Int?, modifier: Modifier = Modif
 
 @Composable
 private fun EmptyToday(isSearch: Boolean, modifier: Modifier = Modifier) {
-    Column(
-        modifier.fillMaxWidth().padding(vertical = 28.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Text(if (isSearch) "Nothing matches" else "A fresh page awaits", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+    Column(modifier.fillMaxWidth().padding(vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (!isSearch) OmnitrixDial(Modifier.size(84.dp), glow = { 0.12f })
+        Text(if (isSearch) "Nothing matches" else "No notes yet today", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
         Text(
-            if (isSearch) "Try a different word." else "Tap the gold + to write today's first note.",
+            if (isSearch) "Try a different word." else "Hit the Omnitrix to write your first note.",
             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
@@ -388,62 +390,77 @@ private fun LazyGridItemScope.NoteTile(
 ) {
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
-    val press by androidx.compose.animation.core.animateFloatAsState(if (pressed) 0.95f else 1f, spring(0.6f, Spring.StiffnessMedium), label = "press")
-    val appear = remember(card.id) { Animatable(if (index < 14) 0f else 1f) }
+    val press = animateFloatAsState(if (pressed) 1f else 0f, spring(0.6f, Spring.StiffnessMedium), label = "press")
+    val reduce = LocalReduceMotion.current
+    val animate = index < 14 && !reduce
+    val appear = remember(card.id) { Animatable(if (animate) 0f else 1f) }
     LaunchedEffect(card.id) {
-        if (index < 14) { delay(index * 35L); appear.animateTo(1f, spring(0.7f, Spring.StiffnessLow)) }
+        if (animate) { delay(index * 40L); appear.animateTo(1f, spring(0.62f, Spring.StiffnessLow)) }
     }
     var menu by remember { mutableStateOf(false) }
     val haptic = LocalHapticFeedback.current
     val extras = LocalExtras.current
+    val accent = extras.accent(card.id)
+    val outline = MaterialTheme.colorScheme.outlineVariant
     val hasReminder = card.reminderAt != null && card.reminderAt > System.currentTimeMillis()
+    val radius = if (compact) 14.dp else 18.dp
 
     Box(modifier) {
-        Column(
+        Row(
             Modifier
                 .fillMaxWidth()
                 .height(if (compact) 100.dp else 126.dp)
                 .graphicsLayer {
-                    val s = press * (0.88f + 0.12f * appear.value)
-                    scaleX = s; scaleY = s; alpha = appear.value
+                    val a = appear.value
+                    val s = (1f - 0.12f * press.value) * (0.7f + 0.3f * a)
+                    scaleX = s; scaleY = s; alpha = a.coerceIn(0f, 1f)
+                    rotationZ = (1f - a) * -8f
                 }
-                .clip(RoundedCornerShape(if (compact) 14.dp else 18.dp))
-                .background(extras.tint(card.id))
+                .clip(RoundedCornerShape(radius))
+                .background(extras.cardBg(card.id))
+                .drawWithContent {
+                    drawContent()
+                    // Transformation flash when a card first appears, and a glowing rim on press.
+                    val flash = (1f - appear.value).coerceIn(0f, 1f)
+                    if (flash > 0f) drawRect(accent.copy(alpha = flash * 0.5f))
+                    val rim = lerp(outline, accent, press.value)
+                    drawRoundRect(rim, cornerRadius = CornerRadius(radius.toPx()), style = Stroke((1f + press.value * 1.5f).dp.toPx()))
+                }
                 .combinedClickable(
                     interactionSource = source,
-                    indication = androidx.compose.material3.ripple(),
+                    indication = androidx.compose.material3.ripple(color = accent),
                     onClick = onClick,
                     onLongClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); menu = true },
-                )
-                .padding(if (compact) 9.dp else 13.dp),
+                ),
         ) {
-            Text(
-                card.title.ifBlank { if (card.imageCount > 0) "Pictures" else "Untitled" },
-                style = MaterialTheme.typography.titleMedium.copy(fontSize = if (compact) 12.sp else 15.sp, lineHeight = if (compact) 15.sp else 19.sp),
-                fontWeight = FontWeight.Bold, maxLines = if (compact) 1 else 2, overflow = TextOverflow.Ellipsis,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            if (card.preview.isNotEmpty()) {
-                Spacer(Modifier.height(3.dp))
+            Box(Modifier.width(4.dp).fillMaxHeight().background(accent))
+            Column(Modifier.weight(1f).padding(if (compact) 8.dp else 12.dp)) {
                 Text(
-                    card.preview,
-                    style = MaterialTheme.typography.bodySmall.copy(fontSize = if (compact) 10.5.sp else 12.5.sp, lineHeight = if (compact) 13.sp else 16.sp),
-                    maxLines = if (compact) 3 else 3, overflow = TextOverflow.Ellipsis,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f),
+                    card.title.ifBlank { if (card.imageCount > 0) "Pictures" else "Untitled" },
+                    style = MaterialTheme.typography.titleMedium.copy(fontSize = if (compact) 12.sp else 15.sp, lineHeight = if (compact) 15.sp else 19.sp),
+                    maxLines = if (compact) 1 else 2, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurface,
                 )
-            }
-            Spacer(Modifier.weight(1f))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    if (compact) formatTime(card.updatedAt) else formatDay(card.updatedAt),
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = if (compact) 9.sp else 11.sp),
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f),
-                )
+                if (card.preview.isNotEmpty()) {
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        card.preview,
+                        style = MaterialTheme.typography.bodySmall.copy(fontSize = if (compact) 10.5.sp else 12.5.sp, lineHeight = if (compact) 13.sp else 16.sp),
+                        maxLines = 3, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f),
+                    )
+                }
                 Spacer(Modifier.weight(1f))
-                if (card.imageCount > 0) Icon(Icons.Default.Image, null, Modifier.size(if (compact) 12.dp else 15.dp), tint = LocalContentColor.current.copy(alpha = 0.55f))
-                if (hasReminder) {
-                    Spacer(Modifier.width(4.dp))
-                    Icon(Icons.Default.NotificationsActive, null, Modifier.size(if (compact) 12.dp else 15.dp), tint = MaterialTheme.colorScheme.secondary)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        if (compact) formatTime(card.updatedAt) else formatDay(card.updatedAt),
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = if (compact) 9.sp else 11.sp),
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f),
+                    )
+                    Spacer(Modifier.weight(1f))
+                    if (card.imageCount > 0) Icon(Icons.Default.Image, null, Modifier.size(if (compact) 12.dp else 15.dp), tint = LocalContentColor.current.copy(alpha = 0.55f))
+                    if (hasReminder) {
+                        Spacer(Modifier.width(4.dp))
+                        Icon(Icons.Default.NotificationsActive, null, Modifier.size(if (compact) 12.dp else 15.dp), tint = MaterialTheme.colorScheme.secondary)
+                    }
                 }
             }
         }

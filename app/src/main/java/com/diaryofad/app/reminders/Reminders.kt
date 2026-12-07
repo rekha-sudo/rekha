@@ -87,7 +87,7 @@ class ReminderReceiver : BroadcastReceiver() {
             .setContentTitle(title)
             .setContentText(text.ifBlank { "Reminder from Diary of AD" })
             .setStyle(NotificationCompat.BigTextStyle().bigText(text.ifBlank { "Reminder from Diary of AD" }))
-            .setColor(0xFF2E3A59.toInt())
+            .setColor(0xFF0A7D1A.toInt())
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)

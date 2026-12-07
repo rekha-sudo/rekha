@@ -73,6 +73,7 @@ fun SettingsScreen(
     val cacheMib by vm.settings.previewCacheMib.collectAsStateWithLifecycle()
     val mobile by vm.settings.allowMobileData.collectAsStateWithLifecycle()
     val keep by vm.settings.keepOriginals.collectAsStateWithLifecycle()
+    val themeMode by vm.settings.themeMode.collectAsStateWithLifecycle()
     val previewBytes by vm.previewBytes.collectAsStateWithLifecycle()
     val originalBytes by vm.originalBytes.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { vm.refreshStorage() }
@@ -122,6 +123,12 @@ fun SettingsScreen(
                     }
                 }
                 CloudIdentity(vm)
+            }
+
+            AppLockSection(vm)
+
+            Section("Appearance") {
+                ChoiceRow("Theme", listOf(0 to "Omnitrix dark", 1 to "Light", 2 to "System"), themeMode) { vm.settings.setThemeMode(it) }
             }
 
             Section("Astra Sync tuning") {
@@ -214,7 +221,7 @@ private fun sizeLabel(kib: Int) = if (kib >= 1024) "${kib / 1024} MiB" else "$ki
 private fun mib(b: Long) = "%.1f MiB".format(b / 1048576.0)
 
 @Composable
-private fun Section(title: String, content: @Composable () -> Unit) {
+internal fun Section(title: String, content: @Composable () -> Unit) {
     Column(
         Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface, RoundedCornerShape(20.dp)).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -225,7 +232,7 @@ private fun Section(title: String, content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun Hint(text: String) =
+internal fun Hint(text: String) =
     Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
 @OptIn(ExperimentalLayoutApi::class)

@@ -32,6 +32,7 @@ class SettingsStore(context: Context, prefsName: String = "diary_settings") {
     private val _cacheMib = intFlow("cacheMib", Astra.PREVIEW_CACHE_MIB)
     private val _mobile = boolFlow("mobile", false)
     private val _keepOriginals = boolFlow("keepOriginals", false)
+    private val _theme = intFlow("themeMode", 0)
 
     val chunkBytes: StateFlow<Int> = _chunk
     val bufferBytes: StateFlow<Int> = _buffer
@@ -39,6 +40,10 @@ class SettingsStore(context: Context, prefsName: String = "diary_settings") {
     val previewCacheMib: StateFlow<Int> = _cacheMib
     val allowMobileData: StateFlow<Boolean> = _mobile
     val keepOriginals: StateFlow<Boolean> = _keepOriginals
+
+    /** 0 = Omnitrix dark (default), 1 = light, 2 = follow system. */
+    val themeMode: StateFlow<Int> = _theme
+    fun setThemeMode(v: Int) { prefs.edit { putInt("themeMode", v) }; _theme.value = v }
 
     fun setChunkBytes(v: Int) {
         // Drive requires resumable chunks to be multiples of 256 KiB.

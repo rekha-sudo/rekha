@@ -92,7 +92,7 @@ class EditorViewModel(private val c: AppContainer, val noteId: String) : ViewMod
     }
 
     fun commitLayout(id: String, x: Float, y: Float, w: Float, rotation: Float) {
-        c.scope.launch { c.repo.updateLayout(id, x, y, w, rotation) }
+        c.scope.launch { c.repo.updateLayout(id, x, y, w, rotation); c.repo.bringToFront(id) }
     }
 
     fun bringToFront(id: String) = c.scope.launch { c.repo.bringToFront(id) }
